@@ -38,6 +38,7 @@ def read_rows(input_path: str, text_col: str, label_col: str) -> List[Tuple[str,
     with open(input_path, "r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         fieldnames = reader.fieldnames or []
+        print(f"fieldnames: {fieldnames}")
         if text_col not in fieldnames or label_col not in fieldnames:
             raise ValueError(
                 f"{input_path} 必须包含列: {text_col},{label_col}；当前列为: {fieldnames}"
