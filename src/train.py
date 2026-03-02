@@ -29,6 +29,7 @@ def parse_args():
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--weight_decay", type=float, default=1e-2)
     parser.add_argument("--max_len", type=int, default=128)
     parser.add_argument("--seed", type=int, default=42)
 
@@ -352,6 +353,7 @@ def main():
         "scheduler": args.scheduler,
         "early_stop_patience": args.early_stop_patience,
         "early_stop_min_delta": args.early_stop_min_delta,
+        "weight_decay": args.weight_decay,
     }
 
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True)
@@ -359,7 +361,11 @@ def main():
 
     model = model.to(device)
     criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=args.lr,
+        weight_decay=args.weight_decay,
+    )
     scheduler = build_scheduler(args, optimizer)
 
     print(f"Device: {device}")
@@ -367,6 +373,7 @@ def main():
     print(f"Num classes: {num_classes}")
     print(f"Split: {split_info}")
     print(f"Scheduler: {args.scheduler}")
+    print(f"Weight decay: {args.weight_decay}")
     print(f"Early stop patience: {args.early_stop_patience}")
     print(f"Train size: {len(train_ds)} | Val size: {len(val_ds)}")
 
@@ -494,6 +501,7 @@ def main():
         "best_val_acc": round(best_acc, 6),
         "early_stopped": early_stopped,
         "lr": args.lr,
+        "weight_decay": args.weight_decay,
         "batch_size": args.batch_size,
         "dropout": args.dropout,
         "scheduler": args.scheduler,
