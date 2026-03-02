@@ -1,8 +1,10 @@
 import argparse
+import csv
 import json
 import os
 import random
 from collections import defaultdict
+from datetime import datetime
 from typing import Dict, List, Sequence, Tuple
 
 import torch
@@ -47,6 +49,7 @@ def parse_args():
 
     parser.add_argument("--device", type=str, default="auto")
     parser.add_argument("--save_dir", type=str, default="outputs")
+    parser.add_argument("--run_name", type=str, default="")
     return parser.parse_args()
 
 
@@ -245,12 +248,33 @@ def save_metadata(path: str, metadata: dict):
         json.dump(metadata, f, ensure_ascii=False, indent=2)
 
 
+def build_run_id(run_name: str):
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if run_name:
+        safe_name = run_name.strip().replace(" ", "_")
+        return f"{safe_name}_{timestamp}"
+    return timestamp
+
+
+def append_summary_row(path: str, row: dict):
+    file_exists = os.path.exists(path)
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(row.keys()))
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow(row)
+
+
 def main():
     args = parse_args()
+    run_start = datetime.now()
+    run_id = build_run_id(args.run_name)
     set_seed(args.seed)
     device = get_device(args.device)
 
     os.makedirs(args.save_dir, exist_ok=True)
+    logs_dir = os.path.join(args.save_dir, "logs")
+    os.makedirs(logs_dir, exist_ok=True)
 
     train_samples = read_csv_data(args.train_path)
 
@@ -347,7 +371,11 @@ def main():
     print(f"Train size: {len(train_ds)} | Val size: {len(val_ds)}")
 
     best_f1 = -1.0
+    best_acc = 0.0
+    best_epoch = 0
     no_improve_epochs = 0
+    early_stopped = False
+    epoch_logs = []
 
     best_ckpt_path = os.path.join(args.save_dir, "best_model.pt")
     metadata_path = os.path.join(args.save_dir, "metadata.json")
@@ -383,9 +411,13 @@ def main():
             f"lr={lr_now:.8f}"
         )
 
+        is_best = False
         if val_f1 > best_f1 + args.early_stop_min_delta:
             best_f1 = val_f1
+            best_acc = val_acc
+            best_epoch = epoch
             no_improve_epochs = 0
+            is_best = True
             torch.save(
                 {
                     "model_state_dict": model.state_dict(),
@@ -398,7 +430,21 @@ def main():
         else:
             no_improve_epochs += 1
 
+        epoch_logs.append(
+            {
+                "epoch": epoch,
+                "train_loss": round(train_loss, 6),
+                "val_loss": round(val_loss, 6),
+                "val_acc": round(val_acc, 6),
+                "val_macro_f1": round(val_f1, 6),
+                "lr": round(lr_now, 10),
+                "is_best": is_best,
+                "no_improve_epochs": no_improve_epochs,
+            }
+        )
+
         if args.early_stop_patience > 0 and no_improve_epochs >= args.early_stop_patience:
+            early_stopped = True
             print(
                 "Early stopping triggered at epoch "
                 f"{epoch}, best val macro F1={best_f1:.4f}"
@@ -406,6 +452,60 @@ def main():
             break
 
     print(f"Training done. Best val macro F1: {best_f1:.4f}")
+
+    run_end = datetime.now()
+    epochs_ran = epoch_logs[-1]["epoch"] if epoch_logs else 0
+    run_report = {
+        "run_id": run_id,
+        "start_time": run_start.isoformat(timespec="seconds"),
+        "end_time": run_end.isoformat(timespec="seconds"),
+        "duration_seconds": round((run_end - run_start).total_seconds(), 2),
+        "args": vars(args),
+        "device": str(device),
+        "split_info": split_info,
+        "train_size": len(train_ds),
+        "val_size": len(val_ds),
+        "num_classes": num_classes,
+        "best_epoch": best_epoch,
+        "best_val_macro_f1": round(best_f1, 6),
+        "best_val_acc": round(best_acc, 6),
+        "early_stopped": early_stopped,
+        "epochs_ran": epochs_ran,
+        "best_checkpoint": best_ckpt_path,
+        "metadata_path": metadata_path,
+        "epoch_logs": epoch_logs,
+    }
+    run_log_path = os.path.join(logs_dir, f"{run_id}.json")
+    save_metadata(run_log_path, run_report)
+
+    summary_row = {
+        "run_id": run_id,
+        "start_time": run_report["start_time"],
+        "model": args.model,
+        "train_path": args.train_path,
+        "val_path": args.val_path if args.val_path else "auto_split",
+        "train_size": len(train_ds),
+        "val_size": len(val_ds),
+        "num_classes": num_classes,
+        "epochs_requested": args.epochs,
+        "epochs_ran": epochs_ran,
+        "best_epoch": best_epoch,
+        "best_val_macro_f1": round(best_f1, 6),
+        "best_val_acc": round(best_acc, 6),
+        "early_stopped": early_stopped,
+        "lr": args.lr,
+        "batch_size": args.batch_size,
+        "dropout": args.dropout,
+        "scheduler": args.scheduler,
+        "scheduler_patience": args.scheduler_patience,
+        "early_stop_patience": args.early_stop_patience,
+        "seed": args.seed,
+        "run_log": run_log_path,
+    }
+    summary_path = os.path.join(logs_dir, "runs_summary.csv")
+    append_summary_row(summary_path, summary_row)
+    print(f"Run log saved to: {run_log_path}")
+    print(f"Run summary appended to: {summary_path}")
 
 
 if __name__ == "__main__":
