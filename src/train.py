@@ -192,7 +192,6 @@ def current_lr(optimizer):
 def train_one_epoch(model, dataloader, optimizer, criterion, device, model_type: str):
     model.train()
     total_loss = 0.0
-
     for batch in tqdm(dataloader, desc="Train", leave=False):
         batch = move_batch_to_device(batch, device)
 
@@ -210,7 +209,6 @@ def train_one_epoch(model, dataloader, optimizer, criterion, device, model_type:
         optimizer.step()
 
         total_loss += loss.item()
-
     return total_loss / max(len(dataloader), 1)
 
 
@@ -375,7 +373,14 @@ def main():
     print(f"Scheduler: {args.scheduler}")
     print(f"Weight decay: {args.weight_decay}")
     print(f"Early stop patience: {args.early_stop_patience}")
-    print(f"Train size: {len(train_ds)} | Val size: {len(val_ds)}")
+    print(
+        "Train loader: "
+        f"samples={len(train_ds)} | batch_size={args.batch_size} | batches={len(train_loader)}"
+    )
+    print(
+        "Val loader: "
+        f"samples={len(val_ds)} | batch_size={args.batch_size} | batches={len(val_loader)}"
+    )
 
     best_f1 = -1.0
     best_acc = 0.0
