@@ -17,6 +17,33 @@ from src.models.bert_classifier import BertClassifier
 from src.models.textcnn import TextCNN
 
 
+SUMMARY_FIELDNAMES = [
+    "run_id",
+    "start_time",
+    "model",
+    "train_path",
+    "val_path",
+    "train_size",
+    "val_size",
+    "num_classes",
+    "epochs_requested",
+    "epochs_ran",
+    "best_epoch",
+    "best_val_macro_f1",
+    "best_val_acc",
+    "early_stopped",
+    "lr",
+    "weight_decay",
+    "batch_size",
+    "dropout",
+    "scheduler",
+    "scheduler_patience",
+    "early_stop_patience",
+    "seed",
+    "run_log",
+]
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="中文文本分类训练")
     parser.add_argument("--train_path", type=str, required=True)
@@ -255,11 +282,54 @@ def build_run_id(run_name: str):
     return timestamp
 
 
-def append_summary_row(path: str, row: dict):
+def normalize_summary_csv(path: str, fieldnames: Sequence[str]):
+    if not os.path.exists(path):
+        return
+
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        all_rows = list(csv.reader(f))
+
+    if not all_rows:
+        return
+
+    expected_header = list(fieldnames)
+    current_header = all_rows[0]
+    data_rows = all_rows[1:]
+    expected_len = len(expected_header)
+
+    needs_rewrite = current_header != expected_header
+    normalized_rows = []
+    for idx, row in enumerate(data_rows, start=2):
+        if len(row) == expected_len:
+            normalized_rows.append(row)
+            continue
+        if len(row) == expected_len - 1:
+            # Legacy row format without weight_decay column.
+            normalized_rows.append(row[:15] + [""] + row[15:])
+            needs_rewrite = True
+            continue
+
+        print(
+            f"Skip normalizing summary csv: {path} "
+            f"(row {idx} has unexpected {len(row)} columns)"
+        )
+        return
+
+    if not needs_rewrite:
+        return
+
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(expected_header)
+        writer.writerows(normalized_rows)
+
+
+def append_summary_row(path: str, row: dict, fieldnames: Sequence[str]):
+    normalize_summary_csv(path, fieldnames)
     file_exists = os.path.exists(path)
     with open(path, "a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(row.keys()))
-        if not file_exists:
+        writer = csv.DictWriter(f, fieldnames=list(fieldnames))
+        if not file_exists or os.path.getsize(path) == 0:
             writer.writeheader()
         writer.writerow(row)
 
@@ -516,7 +586,7 @@ def main():
         "run_log": run_log_path,
     }
     summary_path = os.path.join(logs_dir, "runs_summary.csv")
-    append_summary_row(summary_path, summary_row)
+    append_summary_row(summary_path, summary_row, SUMMARY_FIELDNAMES)
     print(f"Run log saved to: {run_log_path}")
     print(f"Run summary appended to: {summary_path}")
 
