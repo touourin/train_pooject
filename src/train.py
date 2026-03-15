@@ -165,7 +165,7 @@ def compute_metrics(preds: List[int], labels: List[int], num_classes: int):
     f1_scores = []
     for cls in range(num_classes):
         tp = sum(1 for p, y in zip(preds, labels) if p == cls and y == cls)
-        fp = sum(1 for p, y in zip(preds, labels) if p == cls and y != cls)
+        fp = sum(1 for p, y in zip(preds, labels) if p == cls and  y != cls)
         fn = sum(1 for p, y in zip(preds, labels) if p != cls and y == cls)
 
         precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0

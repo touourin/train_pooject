@@ -25,4 +25,5 @@ python -m src.train \
   --scheduler plateau \
   --early_stop_patience 3 \
   --dropout 0.3 \
-  --lr 1e-3
+  --lr 1e-3 \
+  --weight_decay 1e-2

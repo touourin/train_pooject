@@ -57,6 +57,8 @@ python -m src.train \
   --epochs 20 \
   --batch_size 32 \
   --val_ratio 0.1 \
+  --weight_decay 1e-2 \
+  --run_name textcnn_baseline \
   --scheduler plateau \
   --early_stop_patience 3
 ```
@@ -71,10 +73,33 @@ python -m src.train \
   --epochs 3 \
   --batch_size 8 \
   --lr 2e-5 \
+  --weight_decay 1e-2 \
   --val_ratio 0.1 \
   --scheduler cosine \
   --early_stop_patience 2
 ```
+
+### 6.1 BERT 多 seed 稳定性统计（mean/std/var）
+
+```bash
+python -m src.train \
+  --train_path data/real_train_clean.csv \
+  --model bert \
+  --bert_model_name bert-base-chinese \
+  --epochs 3 \
+  --batch_size 8 \
+  --lr 2e-5 \
+  --weight_decay 1e-2 \
+  --val_ratio 0.1 \
+  --scheduler cosine \
+  --early_stop_patience 2 \
+  --seeds 42,7,2026 \
+  --run_name bert_multi_seed
+```
+
+说明：
+- `--seeds` 会依次跑多个 seed，并各自写入单次 run 日志。
+- `outputs/logs/runs_summary.csv` 会追加一条聚合行（`model=bert_aggregate`），包含 `best_val_macro_f1`/`best_val_acc` 的 mean，以及对应 `std`/`var`。
 
 ## 7. 预测
 
@@ -84,7 +109,34 @@ python -m src.predict \
   --text "这款芯片在推理速度上有明显提升"
 ```
 
-## 8. 常用参数
+## 8. TextCNN 5-Fold 交叉验证
+
+```bash
+python -m src.train_cv \
+  --train_path data/real_train_clean.csv \
+  --n_splits 5 \
+  --run_name textcnn_cv_best \
+  --epochs 30 \
+  --batch_size 16 \
+  --max_len 96 \
+  --embed_dim 128 \
+  --num_filters 128 \
+  --kernel_sizes 3,4,5 \
+  --lr 1e-3 \
+  --weight_decay 1e-4 \
+  --dropout 0.4 \
+  --scheduler plateau \
+  --scheduler_patience 2 \
+  --early_stop_patience 5 \
+  --seed 42
+```
+
+输出位置：
+- 每折 train/val 切分文件：`outputs/cv_splits/<cv_run_id>/`
+- 每折模型与日志：`outputs/cv_models/<cv_run_id>/fold*/`
+- 汇总报告（均值/方差）：`outputs/cv_reports/<cv_run_id>.json`
+
+## 9. 常用参数
 
 - `src.preprocess`
 - `--text_col`：文本列名（默认 `text`）
@@ -95,13 +147,22 @@ python -m src.predict \
 - `src.train`
 - `--val_path`：验证集路径（可选）
 - `--val_ratio`：未提供 `val_path` 时自动划分比例（默认 `0.1`）
+- `--weight_decay`：AdamW 的权重衰减系数（默认 `1e-2`）
 - `--scheduler`：`none | plateau | cosine`（默认 `plateau`）
 - `--early_stop_patience`：连续多少个 epoch 无提升后停止（默认 `3`，`0` 表示关闭）
 - `--early_stop_min_delta`：判定“提升”的最小增量（默认 `0.0`）
+- `--run_name`：本次实验名称（可选，日志文件会带这个前缀）
 
-## 9. 调参建议
+## 10. 训练日志输出
+
+- 每次训练会自动保存：
+- 明细日志：`outputs/logs/<run_id>.json`（包含本次所有参数 + 每个 epoch 指标）
+- 汇总日志：`outputs/logs/runs_summary.csv`（每次训练追加一行，便于横向比较）
+- `run_id` 格式：`<run_name>_YYYYMMDD_HHMMSS` 或 `YYYYMMDD_HHMMSS`
+
+## 11. 调参建议
 
 - 先用 `TextCNN` 快速稳定数据和评估流程
 - 数据和标签稳定后切 `BERT`
-- `TextCNN` 重点调：`max_len`, `embed_dim`, `num_filters`, `kernel_sizes`, `dropout`, `lr`
-- `BERT` 重点调：`lr`（常见 `1e-5 ~ 5e-5`）、`batch_size`、`max_len`
+- `TextCNN` 重点调：`max_len`, `embed_dim`, `num_filters`, `kernel_sizes`, `dropout`, `lr`, `weight_decay`
+- `BERT` 重点调：`lr`（常见 `1e-5 ~ 5e-5`）、`weight_decay`、`batch_size`、`max_len`
