@@ -1,0 +1,19 @@
+{
+  "input_path": "data/real_data.csv",
+  "output_path": "data/real_train_clean.csv",
+  "stats": {
+    "total_rows": 160,
+    "kept_rows": 160,
+    "dropped_empty": 0,
+    "dropped_length": 0,
+    "dropped_duplicate": 0
+  },
+  "label_distribution": {
+    "体育": 30,
+    "财经": 30,
+    "科技": 30,
+    "娱乐": 35,
+    "军事": 35
+  }
+}
+

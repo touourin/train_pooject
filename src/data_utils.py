@@ -68,7 +68,7 @@ class TextCnnDataset(Dataset):
 
     def __len__(self):
         return len(self.samples)
-
+  
     def __getitem__(self, idx):
         text, label = self.samples[idx]
         input_ids = encode_text(text, self.vocab, self.max_len)
